@@ -1,0 +1,7 @@
+{
+  "uuid": "workspace-bridge@wsm.local",
+  "name": "Workspace Bridge",
+  "description": "Lets the 'workspace' command list, close and place windows (Wayland has no wmctrl). Exposes org.wsm.Bridge on the session bus.",
+  "shell-version": ["48", "49", "50"],
+  "version": 1
+}
