@@ -14,6 +14,11 @@ workspace check               # is the setup working?
 Options for `save`/`close`: `--dry-run` (show what would be captured, change nothing),
 `--only CLASS...` (limit to certain apps). Options for `open`: `--no-place`.
 
+## Demo (60 s)
+[![Watch the demo](docs/demo-poster.png)](docs/demo.webm)
+
+The video uses made-up example data only. `docs/make_demo.py` regenerates it.
+
 ## Setup (once)
 1. `./install.sh` (asks before installing any package; only touches your home folder).
 2. **Log out and back in once.** On Wayland, GNOME only loads new extensions at login.
