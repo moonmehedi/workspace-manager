@@ -1,31 +1,28 @@
-"""Reading and writing workspace files. Only ever touches ~/.config/workspace-manager."""
+"""Reading and writing workspace files: ~/.config/workspace-manager, plus one note in the runtime folder."""
 import json
 import os
 import re
 import time
 
-ROOT = os.path.expanduser("~/.config/workspace-manager")
-WS_DIR = f"{ROOT}/workspaces"
-IGNORE_FILE = f"{ROOT}/ignore.txt"
-# Windows we never save or close, whatever the ignore file says.
-DEFAULT_IGNORE = ["gnome-shell", "ding", "gjs"]   # matched as substrings
-# Saved and reopened by `workspace open`, but never closed by `workspace close`
-# (closing the Claude app would end the session that is running the command).
-NEVER_CLOSE = ["claude"]
+ROOT = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "workspace-manager")
+WS_DIR = os.path.join(ROOT, "workspaces")
+IGNORE_FILE = os.path.join(ROOT, "ignore.txt")
 
-IGNORE_TEMPLATE = """# One WM_CLASS or app id per line (case-insensitive). Matching windows are
-# never saved or closed. Run `workspace save x --dry-run` to see class names.
-"""
+# Parts of the desktop itself: never saved, never closed. Matched as substrings.
+DESKTOP_PARTS = ("gnome-shell", "ding", "gjs")
+# Saved and reopened, but never closed, because closing it would also end the
+# session this command may be running in. Matched as substrings.
+NEVER_CLOSE = ("claude",)
 
 
-def valid_name(name):
-    if not re.fullmatch(r"[\w.-]+", name):
-        raise SystemExit(f"Invalid workspace name '{name}': use letters, digits, - _ .")
-    return name
+class StoreError(RuntimeError):
+    pass
 
 
 def path(name):
-    return f"{WS_DIR}/{valid_name(name)}.json"
+    if not re.fullmatch(r"\w[\w.-]*", name):
+        raise StoreError(f"'{name}' is not a valid name. Use letters, digits, - _ and .")
+    return os.path.join(WS_DIR, f"{name}.json")
 
 
 def names():
@@ -35,50 +32,92 @@ def names():
         return []
 
 
+def _missing(name):
+    return StoreError(f"No workspace named '{name}'. Saved: {', '.join(names()) or '(none)'}")
+
+
 def load(name):
     try:
         with open(path(name)) as f:
             return json.load(f)
     except FileNotFoundError:
-        raise SystemExit(f"No workspace named '{name}'. Saved: {', '.join(names()) or '(none)'}")
+        raise _missing(name) from None
+    except ValueError as exc:
+        raise StoreError(f"{path(name)} is damaged: {exc}") from None
 
 
 def save(name, data):
-    os.makedirs(WS_DIR, exist_ok=True)
-    tmp = path(name) + ".tmp"
-    with open(tmp, "w") as f:
+    """Write the file in one step, so a crash can never leave half a workspace."""
+    target = path(name)
+    os.makedirs(WS_DIR, mode=0o700, exist_ok=True)
+    tmp = target + ".tmp"
+    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
         f.write("\n")
-    os.replace(tmp, path(name))
+    os.replace(tmp, target)
 
 
 def delete(name):
     try:
         os.remove(path(name))
     except FileNotFoundError:
-        raise SystemExit(f"No workspace named '{name}'")
-
-
-def is_default_ignored(keys):
-    return any(d in k for d in DEFAULT_IGNORE for k in keys)
-
-
-def is_never_close(keys):
-    return any(d in k for d in NEVER_CLOSE for k in keys)
+        raise _missing(name) from None
 
 
 def ignore_list():
-    """User-chosen ignore entries (exact, case-insensitive) from ignore.txt."""
-    items = set()
+    """Your own ignore entries (exact match, any case) from ignore.txt."""
     try:
-        for line in open(IGNORE_FILE):
-            line = line.split("#", 1)[0].strip().lower()
-            if line:
-                items.add(line)
+        with open(IGNORE_FILE) as f:
+            lines = [line.split("#", 1)[0].strip().lower() for line in f]
     except OSError:
-        pass
-    return items
+        return set()
+    return {line for line in lines if line}
 
 
 def now():
     return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+# ---- sizes we asked for -----------------------------------------------------
+# With text or display scaling on, Chromium and Electron apps round the size they
+# are given, so a window would grow a pixel or two on every close and open. We note
+# the size we asked for. If you have not resized the window since, that is the size
+# we save again. The note lives in the runtime folder and is gone after logout.
+BOX = ("x", "y", "width", "height")
+ROUNDING = 4
+
+
+def _placed_file():
+    folder = os.environ.get("XDG_RUNTIME_DIR")
+    return os.path.join(folder, "workspace-manager.json") if folder else None
+
+
+def _placed():
+    try:
+        with open(_placed_file()) as f:
+            return json.load(f)
+    except (OSError, TypeError, ValueError):
+        return {}
+
+
+def remember_placed(asked, open_windows):
+    """asked: {window id: geometry}. Forgets windows that are gone."""
+    if not _placed_file():
+        return
+    notes = {wid: note for wid, note in _placed().items() if wid in open_windows}
+    for wid, geometry in asked.items():
+        if wid in open_windows and all(k in geometry for k in BOX):
+            notes[wid] = {"pid": open_windows[wid]["pid"], **{k: geometry[k] for k in BOX}}
+    try:
+        with open(_placed_file(), "w") as f:
+            json.dump(notes, f)
+    except OSError:
+        pass  # only costs a pixel or two
+
+
+def asked_size(win):
+    """The size we gave this window, unless it was moved or resized since."""
+    note = _placed().get(win["id"])
+    if not note or note["pid"] != win["pid"] or any(abs(note[k] - win[k]) > ROUNDING for k in BOX):
+        return {}
+    return {k: note[k] for k in BOX}

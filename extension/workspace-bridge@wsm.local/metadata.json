@@ -3,5 +3,6 @@
   "name": "Workspace Bridge",
   "description": "Lets the 'workspace' command list, close and place windows (Wayland has no wmctrl). Exposes org.wsm.Bridge on the session bus.",
   "shell-version": ["48", "49", "50"],
-  "version": 1
+  "version": 2,
+  "url": "https://github.com/moonmehedi/workspace-manager"
 }

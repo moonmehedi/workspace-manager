@@ -12,12 +12,9 @@ def _profiles():
     out = []
     for d in DIRS:
         for f in glob.glob(os.path.expanduser(d) + "/*.remmina"):
-            name = ""
             try:
-                for line in open(f, errors="replace"):
-                    if line.startswith("name="):
-                        name = line.split("=", 1)[1].strip()
-                        break
+                with open(f, errors="replace") as fh:
+                    name = next((line[5:].strip() for line in fh if line.startswith("name=")), "")
             except OSError:
                 continue
             out.append((f, name))
@@ -60,3 +57,6 @@ class Remmina(AppHandler):
     def is_open(self, entry, windows, ctx):
         n = entry.get("profile_name", "")
         return any(self.claims(w) and n and n in w["title"] for w in windows)
+
+    def describe(self, entry):
+        return "Remmina", entry["profile_name"]

@@ -1,5 +1,6 @@
 """Small helpers for reading /proc (process command lines, working directories)."""
 import os
+import time
 
 
 def cmdline(pid):
@@ -20,6 +21,18 @@ def cwd(pid):
         return os.readlink(f"/proc/{pid}/cwd")
     except OSError:
         return None
+
+
+def started(pid):
+    """Unix time at which a process started (0 if unknown)."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            ticks = int(f.read().rsplit(")", 1)[1].split()[19])
+        with open("/proc/uptime") as f:
+            uptime = float(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0.0
+    return time.time() - uptime + ticks / os.sysconf("SC_CLK_TCK")
 
 
 def children(pid):

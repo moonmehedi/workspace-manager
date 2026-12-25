@@ -13,7 +13,7 @@ SHELLS = {"bash", "zsh", "fish", "sh", "dash"}
 LAUNCH = {   # key found in window class -> command template ({cwd} replaced)
     "ptyxis": ["ptyxis", "--new-window", "-d", "{cwd}"],
     "gnome-terminal": ["gnome-terminal", "--working-directory={cwd}"],
-    "console": ["kgx", "--working-directory={cwd}"],
+    "org.gnome.console": ["kgx", "--working-directory={cwd}"],
 }
 
 
@@ -61,3 +61,6 @@ class Terminal(AppHandler):
 
     def new_window_matches(self, entry):
         return lambda w: self._kind(w) == entry["kind"]
+
+    def describe(self, entry):
+        return "Terminal", self.short(entry["cwd"])

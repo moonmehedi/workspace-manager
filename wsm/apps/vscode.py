@@ -15,7 +15,20 @@ from urllib.parse import unquote
 
 from .base import AppHandler, Skip
 
-CONFIG_DIRS = ["~/.config/Code", "~/snap/code/current/.config/Code", "~/.config/Code - Insiders"]
+# window class -> (label, command, settings folders)
+EDITORS = {
+    "code": ("VS Code", "code", ["~/.config/Code", "~/snap/code/current/.config/Code"]),
+    "code-insiders": ("VS Code Insiders", "code-insiders", ["~/.config/Code - Insiders"]),
+    "code - insiders": ("VS Code Insiders", "code-insiders", ["~/.config/Code - Insiders"]),
+    "codium": ("VSCodium", "codium", ["~/.config/VSCodium"]),
+    "vscodium": ("VSCodium", "codium", ["~/.config/VSCodium"]),
+    "cursor": ("Cursor", "cursor", ["~/.config/Cursor"]),
+}
+APP_TITLES = ("Visual Studio Code", "VSCodium", "Cursor")
+
+
+def _editor(win):
+    return next((k for k in (win["wm_class"].lower(), win["app_id"].lower()) if k in EDITORS), None)
 
 
 def _uri_name(uri):
@@ -23,22 +36,35 @@ def _uri_name(uri):
     return re.sub(r"\.code-workspace$", "", name)
 
 
+def folder_name(title):
+    """'main.py - my-project - Visual Studio Code' -> 'my-project' (or None)."""
+    parts = [p for p in title.split(" - ") if p]
+    if parts and parts[-1].startswith(APP_TITLES):
+        parts.pop()
+    elif not parts or len(parts) < 2:
+        return None
+    if not parts:
+        return None
+    name = re.sub(r"\s*\[[^\]]*\]$", "", parts[-1])             # "project [SSH: host]"
+    return re.sub(r"\s*\(Workspace\)$", "", name).lstrip("● ")
+
+
 class VSCode(AppHandler):
     name = "vscode"
 
     def claims(self, win):
-        c = self.cls(win)
-        return c.startswith("code") or " code" in c or "visual studio code" in win["title"].lower()
+        return _editor(win) is not None
 
-    def _candidates(self, ctx):
+    def _candidates(self, editor, ctx):
         """List of {'uri','kind'} known to VS Code, open windows first, then most recent."""
-        if "vscode" in ctx.cache:
-            return ctx.cache["vscode"]
+        if ("vscode", editor) in ctx.cache:
+            return ctx.cache["vscode", editor]
         cands = []
-        for d in CONFIG_DIRS:
+        for d in EDITORS[editor][2]:
             d = os.path.expanduser(d)
             try:
-                st = json.load(open(f"{d}/User/globalStorage/storage.json")).get("windowsState", {})
+                with open(f"{d}/User/globalStorage/storage.json") as f:
+                    st = json.load(f).get("windowsState", {})
                 wins = list(st.get("openedWindows", []))
                 if st.get("lastActiveWindow"):
                     wins.append(st["lastActiveWindow"])
@@ -53,48 +79,43 @@ class VSCode(AppHandler):
                            key=os.path.getmtime, reverse=True)
             for f in files:
                 try:
-                    j = json.load(open(f))
+                    with open(f) as fh:
+                        j = json.load(fh)
                 except (OSError, ValueError):
                     continue
                 if j.get("folder"):
                     cands.append({"uri": j["folder"], "kind": "folder"})
                 elif j.get("workspace"):
                     cands.append({"uri": j["workspace"], "kind": "workspace"})
-        ctx.cache["vscode"] = cands
+        ctx.cache["vscode", editor] = cands
         return cands
 
     def capture(self, win, ctx):
-        parts = [p for p in win["title"].split(" - ") if p]
-        if parts and parts[-1].startswith("Visual Studio Code"):
-            parts = parts[:-1]
-        if not parts:
-            raise Skip("VS Code window with no folder open")
-        name = re.sub(r"\s*\[[^\]]*\]$", "", parts[-1] if len(parts) >= 2 else parts[0])
-        name = re.sub(r"\s*\(Workspace\)$", "", name)
+        editor = _editor(win)
+        name = folder_name(win["title"])
+        if not name:
+            raise Skip("no folder is open in this window")
         used = ctx.cache.setdefault("vscode_used", set())
-        match = None
-        for c in self._candidates(ctx):
-            if _uri_name(c["uri"]) == name and c["uri"] not in used:
-                match = c
-                break
-        if not match:
-            for c in self._candidates(ctx):
-                if _uri_name(c["uri"]) == name:
-                    match = c
-                    break
+        matches = [c for c in self._candidates(editor, ctx) if _uri_name(c["uri"]) == name]
+        # Two folders with the same name: give each window a different one.
+        match = next((c for c in matches if c["uri"] not in used), matches[0] if matches else None)
         if not match:
             raise Skip(f"could not work out which folder '{name}' is")
         used.add(match["uri"])
-        return {"uri": match["uri"], "kind": match["kind"], "name": name}
+        return {"editor": editor, "uri": match["uri"], "kind": match["kind"], "name": name}
 
     def launch(self, entry, ctx):
-        exe = shutil.which("code") or "code"
+        command = EDITORS[entry.get("editor", "code")][1]
         flag = "--file-uri" if entry["kind"] == "workspace" else "--folder-uri"
-        self.spawn([exe, "--new-window", flag, entry["uri"]])
+        self.spawn([shutil.which(command) or command, "--new-window", flag, entry["uri"]])
 
     def new_window_matches(self, entry):
-        return lambda w: self.claims(w)
+        return lambda w: _editor(w) == entry.get("editor", "code")
 
     def is_open(self, entry, windows, ctx):
-        n = entry.get("name", "")
-        return any(self.claims(w) and f"{n} - Visual Studio Code" in w["title"] for w in windows)
+        return any(self.claims(w) and folder_name(w["title"]) == entry["name"] for w in windows)
+
+    def describe(self, entry):
+        uri = entry["uri"]
+        path = self.short(unquote(uri[7:])) if uri.startswith("file://") else unquote(uri)
+        return EDITORS[entry.get("editor", "code")][0], path

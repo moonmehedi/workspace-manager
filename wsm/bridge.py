@@ -1,15 +1,20 @@
 """Talks to the GNOME Shell extension (org.wsm.Bridge) over the session D-Bus."""
 import json
 import os
-import time
 
-SETUP_HELP = """The window bridge is not running.
+UUID = "workspace-bridge@wsm.local"
 
-Wayland does not let normal programs see other windows, so this tool needs its
+SETUP_HELP = f"""The window bridge is not running.
+
+Wayland does not let normal programs see other windows, so this tool uses a
 small GNOME Shell extension. One-time setup:
-  1. Run ./install.sh (it installs and enables the extension)
+  1. Run ./install.sh
   2. Log out and log back in (GNOME only discovers new extensions at login)
-Then try again. Check with:  gnome-extensions info workspace-bridge@wsm.local"""
+
+Still not working? See its state with:  gnome-extensions info {UUID}"""
+
+OLD_EXTENSION = ("note: GNOME is still running the previous version of the extension, so monitors are "
+                 "not restored yet. Log out and back in once.")
 
 
 class BridgeError(RuntimeError):
@@ -19,49 +24,53 @@ class BridgeError(RuntimeError):
 class Bridge:
     def __init__(self):
         try:
-            import gi
-            gi.require_version("Gio", "2.0")
             from gi.repository import Gio, GLib
-        except Exception as exc:  # pragma: no cover
-            raise BridgeError(f"python3-gi is required ({exc}). Install: sudo apt install python3-gi")
-        self._GLib = GLib
+        except ImportError as exc:
+            raise BridgeError(f"python3-gi is required ({exc}). Install it with: sudo apt install python3-gi")
+        self._variant = GLib.Variant
+        self._error = GLib.Error
         try:
             self._proxy = Gio.DBusProxy.new_for_bus_sync(
                 Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_AUTO_START, None,
                 "org.wsm.Bridge", "/org/wsm/Bridge", "org.wsm.Bridge", None)
-            if self._proxy.get_name_owner() is None:
-                raise BridgeError(SETUP_HELP)
-            self._call("Ping")
-        except BridgeError:
-            raise
-        except Exception:
+            running = self._proxy.get_name_owner() is not None
+            if running:
+                self._call("Ping")
+        except GLib.Error as exc:
+            raise BridgeError(f"{SETUP_HELP}\n\nDetails: {exc.message}")
+        if not running:
             raise BridgeError(SETUP_HELP)
 
-    def _call(self, method, params=None):
-        result = self._proxy.call_sync(method, params, 0, 5000, None)
-        return result.unpack()[0]
+    def _call(self, method, signature=None, *args):
+        params = self._variant(signature, args) if signature else None
+        return self._proxy.call_sync(method, params, 0, 5000, None).unpack()[0]
 
     def windows(self):
+        """Every normal window, bottom-most first."""
         return json.loads(self._call("ListWindows"))
 
     def close(self, wid):
-        return self._call("Close", self._GLib.Variant("(s)", (wid,)))
+        return self._call("Close", "(s)", wid)
 
-    def place(self, wid, geo):
-        v = self._GLib.Variant("(siiiiib)", (
-            wid, int(geo.get("x", 0)), int(geo.get("y", 0)), int(geo.get("width", 0)),
-            int(geo.get("height", 0)), int(geo.get("workspace", -1)), bool(geo.get("maximized", False))))
-        return self._call("Place", v)
+    def apply(self, wid, geometry):
+        """Put a window back on its monitor and desktop, at its old size and state."""
+        try:
+            return self._call("Apply", "(ss)", wid, json.dumps(geometry))
+        except self._error as exc:
+            if "UnknownMethod" not in exc.message:
+                raise
+            return self._apply_v1(wid, geometry)
 
-    def wait_for_new_window(self, known_ids, matches, timeout=25.0):
-        """Poll until a window that is not in known_ids and satisfies matches(win) appears."""
-        deadline = time.time() + timeout
-        while time.time() < deadline:
-            for w in self.windows():
-                if w["id"] not in known_ids and matches(w):
-                    return w
-            time.sleep(0.4)
-        return None
+    def _apply_v1(self, wid, g):
+        """Fallback until the next login loads the current extension."""
+        return self._call("Place", "(siiiiib)", wid, g.get("x", 0), g.get("y", 0), g.get("width", 0),
+                          g.get("height", 0), g.get("workspace", -1), bool(g.get("maximized")))
+
+    def raise_window(self, wid):
+        try:
+            return self._call("Raise", "(s)", wid)
+        except self._error:
+            return False
 
 
 def session_info():

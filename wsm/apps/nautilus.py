@@ -19,10 +19,8 @@ def _watched_inodes(pid):
     try:
         for fd in os.listdir(base):
             try:
-                for line in open(f"{base}/{fd}"):
-                    m = re.match(r"inotify wd:\S+ ino:(\w+)", line)
-                    if m:
-                        inodes.add(int(m.group(1), 16))
+                with open(f"{base}/{fd}") as f:
+                    inodes.update(int(i, 16) for i in re.findall(r"^inotify wd:\S+ ino:(\w+)", f.read(), re.M))
             except OSError:
                 pass
     except OSError:
@@ -74,3 +72,6 @@ class Nautilus(AppHandler):
     def is_open(self, entry, windows, ctx):
         t = "Home" if entry["path"] == os.path.expanduser("~") else os.path.basename(entry["path"])
         return any(self.claims(w) and w["title"].strip() == t for w in windows)
+
+    def describe(self, entry):
+        return "Files", self.short(entry["path"])

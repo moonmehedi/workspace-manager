@@ -1,69 +1,123 @@
-# workspace-manager
+<div align="center">
 
-Save everything you have open (VS Code folders, Edge tabs, Remmina sessions, Files
-folders, terminals, other apps) under a name, close it all, and bring it back later
-with one command. Nothing to configure by hand: the tool looks at what is open.
+<img src="docs/logo.svg" width="96" alt="">
 
+# Workspace Manager
+
+**Close your work. Open it again, exactly as it was.**
+
+One command saves every open window under a name and closes it.
+One command brings it all back: folders, browser tabs, documents, monitors.
+
+[![Tests](https://github.com/moonmehedi/workspace-manager/actions/workflows/tests.yml/badge.svg)](https://github.com/moonmehedi/workspace-manager/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-e95420)](LICENSE)
+![GNOME on Wayland](https://img.shields.io/badge/GNOME-Wayland-5e2750)
+
+<img src="docs/open.gif" width="800" alt="Typing workspace open advanced-ai. VS Code, Edge with three tabs and a PDF appear in their old places after two seconds.">
+
+*Recorded in real time.* **[Watch the full demo (1:37, with sound)](docs/demo.mp4)**
+
+</div>
+
+## Why
+
+Setting up three apps for one project took 57 seconds by hand in the demo above.
+Bringing them back with this tool took 2.2 seconds. If you switch between projects
+six times a day, that is about 24 hours a year spent opening windows.
+
+## Use it
+
+```console
+$ workspace close advanced-ai
+  + Document Viewer    ~/projects/reading/lecture-7.pdf
+  + Edge               3 tabs: en.wikipedia.org, numpy.org, docs.python.org
+  + VS Code            ~/projects/image-classifier
+Saved 3 windows as advanced-ai.
+All closed. See you next time.
+
+$ workspace open advanced-ai
 ```
-workspace close usability     # save what is open as "usability", then close those windows
-workspace open  usability     # reopen it
-workspace save  aging         # save without closing
-workspace list | show NAME | delete NAME
-workspace check               # is the setup working?
+
+| Command | What it does |
+|---|---|
+| `workspace close NAME` | Save the open windows, then close them |
+| `workspace open NAME` | Bring them back |
+| `workspace save NAME` | Save, but leave everything open |
+| `workspace list` | Your saved workspaces |
+| `workspace show NAME` | What is inside one |
+| `workspace delete NAME` | Remove one |
+| `workspace check` | Check that the setup works |
+
+Add `--dry-run` to `close` or `save` to see what would happen first, or
+`--only code edge` to include just some apps.
+
+## Install
+
+You need GNOME (the default Ubuntu desktop) and Python 3.10 or newer.
+
+```bash
+git clone https://github.com/moonmehedi/workspace-manager
+./workspace-manager/install.sh
 ```
-Options for `save`/`close`: `--dry-run` (show what would be captured, change nothing),
-`--only CLASS...` (limit to certain apps). Options for `open`: `--no-place`.
 
-## Demo (60 s)
-[![Watch the demo](docs/demo-poster.png)](docs/demo.webm)
+Then **log out and back in once**, and run `workspace check`. GNOME only loads new
+extensions at login. Keep the folder: the installed command points to it.
 
-The video uses made-up example data only. `docs/make_demo.py` regenerates it.
+To update, run `git pull` in the folder, then log out and back in.
+To remove everything except your saved workspaces, run `./uninstall.sh`.
 
-## Setup (once)
-1. `./install.sh` (asks before installing any package; only touches your home folder).
-2. **Log out and back in once.** On Wayland, GNOME only loads new extensions at login.
-3. `workspace check` should say `Bridge: running`.
-4. Start Edge from the app menu from now on (the installer made it start with a
-   debug port and its own profile; sign in to your sites once in that profile).
+## What it remembers
 
-## Wayland, in plain words
-Wayland stops normal programs from seeing other windows, so `wmctrl`/`xdotool` do
-not work. Instead a ~100-line GNOME Shell extension (`extension/`) runs inside the
-desktop and answers four questions over D-Bus: list windows, close one, move one,
-ping. Everything else is Python in `wsm/`. No Xorg login needed.
+| App | Comes back with |
+|---|---|
+| VS Code, VSCodium, Cursor | The folder or workspace |
+| Edge, Chrome, Brave, Chromium, Vivaldi | Every window with its tabs, in your normal profile |
+| Files | The folder |
+| Terminal | The working folder |
+| Remmina | The connection |
+| Any other app | The app, and its document when that can be worked out |
 
-## What is saved
-| App | Saved | Restored with |
-|---|---|---|
-| VS Code | folder / .code-workspace (from title + VS Code's state files) | `code --new-window --folder-uri` |
-| Edge | each window's tab URLs, profile folder | `msedge --user-data-dir ... --new-window urls` |
-| Remmina | connection profile | `remmina -c profile.remmina` |
-| Files | folder | `nautilus --new-window` |
-| Terminal | working directory | `ptyxis -d dir` (also gnome-terminal, kgx) |
-| anything else | its command line | the same command |
+For each window it also restores the **monitor**, virtual desktop, position, size,
+and whether it was maximized. If a monitor is unplugged, its windows open on the
+main screen instead.
 
-Plus size, position, maximized state and virtual desktop. Files live in
-`~/.config/workspace-manager/workspaces/NAME.json` (human readable).
+## Safe by design
 
-## Safety
-* Only files in `~/.config/workspace-manager/` are written. Project files are never touched.
-* Only windows that were successfully saved are closed. Skipped ones stay open and are listed.
-* Windows are closed politely. If an app shows an unsaved-changes dialog it stays open
-  and the tool tells you which one. Nothing is force-killed.
-* Never saved or closed: GNOME Shell and the desktop icons. The Claude app is saved and reopened but never closed. Also ignored: anything
-  listed in `~/.config/workspace-manager/ignore.txt` (one WM_CLASS or app id per line).
+- **Nothing is forced to close.** An app with unsaved changes stays open, and you are told which one.
+- **Only saved windows are closed.** If a window cannot be saved, it is left alone and listed.
+- **Your files are never touched.** The tool writes only to `~/.config/workspace-manager`.
+- **Nothing leaves your computer.** There is no network code.
+- **Private browser windows are never saved.**
+- The terminal you type in stays open.
 
-## Known limitations
-* **Edge tabs**: Chromium only exposes tabs over the debug port, and refuses it for the
-  default profile, hence the separate profile. Tab *order* and *pinned* state are not
-  available through that interface, so tabs come back as normal tabs, possibly reordered.
-  The debug port (127.0.0.1:9222) lets any program on your computer control that Edge.
-* Wayland apps cannot place themselves: windows open, then jump to the saved spot.
-* Several VS Code windows on same-named folders, or several tabs per terminal window,
-  can be matched imperfectly. Files uses the folder *name* to find the path.
-* Folders outside your home folder are not found by the Files handler and are skipped.
-* Not built: auto-save at logout and per-workspace app-menu shortcuts.
+Saved workspaces are readable JSON files that contain your tab addresses and folder
+names, so treat them as private. To leave an app out for good, add its name to
+`~/.config/workspace-manager/ignore.txt`.
 
-## Adding an app
-Copy a small file in `wsm/apps/` (e.g. `remmina.py`), implement `claims`, `capture`,
-`launch`, and add it to `HANDLERS` in `wsm/apps/__init__.py`.
+## How it works
+
+On Wayland, a normal program cannot see or move other windows. A small GNOME Shell
+extension (`extension/`) does that part and offers it to the `workspace` command over
+D-Bus. The command itself is plain Python with no dependencies beyond PyGObject,
+which Ubuntu already includes.
+
+Browser tabs are read from the session file the browser keeps for its own
+"restore tabs" feature. No browser extension or debugging port is needed.
+
+## Good to know
+
+- Tested on Ubuntu 26.04 with GNOME 50. GNOME 48 and 49 should work but are untested. Other desktops are not supported.
+- Tested with Edge. The other browsers use the same file format but have had less testing.
+- Browser tabs reload when they come back. Pinned tabs return as normal tabs, and tab groups are not kept.
+- A terminal comes back in the right folder, but the program that ran in it is not restarted.
+- After a browser crash, answer its "restore pages" question before you save. Until then, it does not note its tabs.
+- Any program on your computer can ask the extension for window titles, as with X11.
+
+## Help out
+
+Bug reports and new app handlers are welcome. Adding an app usually takes one small
+file: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)
