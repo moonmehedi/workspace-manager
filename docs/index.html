@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workspace Manager for GNOME</title>
+<meta name="description" content="Close your work and open it again, exactly as it was. Free and open source, for Ubuntu and GNOME.">
+<meta property="og:title" content="Workspace Manager for GNOME">
+<meta property="og:description" content="Close your work and open it again, exactly as it was.">
+<meta property="og:image" content="https://moonmehedi.github.io/workspace-manager/poster.jpg">
+<link rel="icon" href="logo.svg">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #150d1a; color: #fff; font: 18px/1.6 "Ubuntu Sans", Ubuntu, system-ui, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 48px 20px 72px; }
+  header { display: flex; align-items: center; gap: 18px; }
+  header img { width: 64px; }
+  h1 { margin: 0; font-size: clamp(28px, 5vw, 46px); line-height: 1.1; }
+  p { color: #d6cadd; margin: 14px 0 26px; }
+  video { display: block; width: 100%; aspect-ratio: 16/9; border-radius: 12px; background: #000; }
+  pre { margin: 28px 0; padding: 20px 24px; border-radius: 12px; background: #2c0a22; overflow-x: auto; font: 16px/1.7 "Ubuntu Mono", monospace; }
+  a { color: #ff8a5c; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <header><img src="logo.svg" alt=""><h1>Workspace Manager</h1></header>
+  <p>Close your work. Open it again, exactly as it was: folders, browser tabs, documents and monitors.</p>
+  <video controls preload="metadata" poster="poster.jpg">
+    <source src="demo.mp4" type="video/mp4">
+    <track kind="subtitles" src="demo.vtt" srclang="en" label="English">
+  </video>
+  <pre>git clone https://github.com/moonmehedi/workspace-manager
+./workspace-manager/install.sh</pre>
+  <a href="https://github.com/moonmehedi/workspace-manager">See it on GitHub</a>
+</main>
+</body>
+</html>

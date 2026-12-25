@@ -13,9 +13,9 @@ One command brings it all back: folders, browser tabs, documents, monitors.
 [![License: MIT](https://img.shields.io/badge/license-MIT-e95420)](LICENSE)
 ![GNOME on Wayland](https://img.shields.io/badge/GNOME-Wayland-5e2750)
 
-<img src="docs/open.gif" width="800" alt="Typing workspace open advanced-ai. VS Code, Edge with three tabs and a PDF appear in their old places after two seconds.">
+<a href="https://moonmehedi.github.io/workspace-manager/"><img src="docs/open.gif" width="800" alt="Typing workspace open advanced-ai. VS Code, Edge with three tabs and a PDF appear in their old places after two seconds."></a>
 
-*Recorded in real time.* **[Watch the full demo (1:37, with sound)](docs/demo.mp4)**
+*Recorded in real time.* **[Watch the full demo (1:37, with sound)](https://moonmehedi.github.io/workspace-manager/)**
 
 </div>
 
